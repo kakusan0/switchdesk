@@ -66,6 +66,7 @@ flowchart LR
 - [x] 追加制御・UX（STP/RSTP・PortFast・BPDU Guard / MLS QoS 優先制御 / DHCP Snooping・DAI / ポート時間スケジュール / Wake-on-LAN 遠隔起動 / ダークモード / バックアップ自動保持数管理・一括出力）
 - [x] GitHub Actions での前バージョン差分比較・自動ビルド・署名・改ざん検証・Release 公開
 - [x] Cloudflare Workers による専用 exe 配信 Web サイト（`switchdesk-web`：リリースノート自動表示・画面プレビュー・導入ガイド）および `web/` 自動デプロイワークフロー
+- [x] 自作ファームウェア **SwitchCore v0.7**（`firmware/switchcore/`：802.1Q・ACL・帯域制限・IPv4/ARP・QoS・RSTP・LACP・LLDP・ポートセキュリティ・自動隔離・管理API、PowerPC 405 + WebAssembly CI 自動ビルド＆検証）
 
 ---
 

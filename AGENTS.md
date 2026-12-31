@@ -47,6 +47,12 @@ switchdesk/
     ├── wrangler.jsonc                  # Worker 名: switchdesk-web（ASSETS バインディング）
     ├── src/worker.js                   # /api/release, /latest.signed, /SwitchDesk.exe を GitHub Releases から配信
     └── public/                         # 静的フロントエンド（index.html / style.css / app.js）
+└── firmware/
+    └── switchcore/                     # 自作スイッチファームウェア SwitchCore v0.7（C / PowerPC 405 + Wasm）
+        ├── include/switchcore.h        # freestanding C API 定義
+        ├── src/core.c / hal_stub.c     # L2/L3/QoS/RSTP/LACP/PortSec エンジン本体と PPC405 HAL スタブ
+        ├── build.sh / test.cjs         # PowerPC 405 + Wasm ビルドと 35+ 項目自動テスト
+        └── README.md                   # ロードマップ（v0.1〜v1.0）と仕様
 ```
 
 ---

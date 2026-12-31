@@ -6,6 +6,7 @@ win/bundle.zip
 win/app.ico
 win/wv.zip
 web/.wrangler/
+firmware/switchcore/build/
 *.log
 *.exe
 *.tmp

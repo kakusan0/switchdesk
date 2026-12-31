@@ -1,0 +1,44 @@
+name: Build and Test SwitchCore Firmware
+
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - 'firmware/switchcore/**'
+      - '.github/workflows/build-switchcore.yml'
+  workflow_dispatch:
+
+jobs:
+  build-and-test:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install Clang and LLD
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y clang lld
+
+      - name: Setup Node.js 24
+        uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+
+      - name: Build SwitchCore (WebAssembly + PowerPC 405)
+        working-directory: firmware/switchcore
+        run: sh build.sh
+
+      - name: Run SwitchCore v0.7 test suite
+        working-directory: firmware/switchcore
+        run: node test.cjs
+
+      - name: Upload firmware build artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: switchcore-v0.7-ppc405-wasm
+          path: |
+            firmware/switchcore/build/switchcore.wasm
+            firmware/switchcore/build/switchcore-ppc405.o
+            firmware/switchcore/build/hal-ppc405.o
