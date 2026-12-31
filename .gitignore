@@ -1,0 +1,12 @@
+node_modules/
+dist/
+win/app/
+win/sdk/
+win/bundle.zip
+win/app.ico
+win/wv.zip
+web/.wrangler/
+*.log
+*.exe
+*.tmp
+signing_key_private.xml

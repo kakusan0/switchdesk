@@ -1,0 +1,14 @@
+{
+  "name": "switchdesk-web",
+  "compatibility_date": "2026-04-01",
+  "workers_dev": true,
+  "preview_urls": false,
+  "main": "src/worker.js",
+  "assets": {
+    "directory": "./public",
+    "binding": "ASSETS"
+  },
+  "vars": {
+    "GITHUB_REPO": "kakusan0/switchdesk"
+  }
+}

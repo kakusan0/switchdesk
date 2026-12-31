@@ -1,0 +1,161 @@
+<!doctype html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>SwitchDesk | Catalyst 3750G 日本語管理アプリ（Windows 版）</title>
+  <meta name="description" content="Cisco Catalyst 3750G (WS-C3750G-24T-E) を日本語で管理できる Windows デスクトップアプリ SwitchDesk の公式配布ページ。">
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body>
+  <div class="bg-glow" aria-hidden="true"></div>
+
+  <header class="site-header">
+    <div class="container header-inner">
+      <a class="brand" href="/">
+        <span class="brand-mark" aria-hidden="true">⇄</span>
+        <span class="brand-name">SwitchDesk</span>
+      </a>
+      <nav class="nav-links">
+        <a href="#features">機能</a>
+        <a href="#verify">検証・SHA-256</a>
+        <a href="#requirements">動作環境</a>
+        <a id="nav-github" href="https://github.com/kakusan0/switchdesk" target="_blank" rel="noopener">GitHub</a>
+      </nav>
+    </div>
+  </header>
+
+  <main>
+    <section class="hero">
+      <div class="container hero-grid">
+        <div class="hero-copy">
+          <div class="pill-row">
+            <span class="pill pill-accent" id="version-badge">読み込み中…</span>
+            <span class="pill">Windows 10 / 11 (x64)</span>
+            <span class="pill">GitHub Actions 自動ビルド</span>
+          </div>
+          <h1>Catalyst 3750G を、<br>日本語デスクトップで安全に管理。</h1>
+          <p class="lead">
+            USBコンソール（COM4）から24ポートのリンク状態・通信量グラフ・VLAN・L3静的経路・本体リソース（CPU / メモリー / フラッシュ / TCAM）をリアルタイムに可視化。変更前の自動バックアップとRSA署名付き自動アップデートに対応しています。
+          </p>
+          <div class="cta-row">
+            <a class="btn btn-primary" id="download-btn" href="/SwitchDesk.exe" download="SwitchDesk.exe">
+              <span>Windows 版をダウンロード</span>
+              <span class="btn-meta" id="download-meta">SwitchDesk.exe</span>
+            </a>
+            <a class="btn btn-secondary" id="release-link" href="https://github.com/kakusan0/switchdesk/releases/latest" target="_blank" rel="noopener">
+              GitHub Releases を見る
+            </a>
+          </div>
+          <p class="build-meta" id="build-meta">最新リリース情報を取得しています…</p>
+        </div>
+
+        <aside class="hero-card" aria-label="配布パッケージ概要">
+          <div class="card-header">
+            <span class="status-dot" id="status-dot"></span>
+            <span id="status-text">リリース確認中</span>
+          </div>
+          <dl class="spec-list">
+            <div><dt>配布ファイル</dt><dd><code>SwitchDesk.exe</code></dd></div>
+            <div><dt>バージョン</dt><dd id="spec-version">—</dd></div>
+            <div><dt>ファイルサイズ</dt><dd id="spec-size">—</dd></div>
+            <div><dt>ビルド日時 (UTC)</dt><dd id="spec-date">—</dd></div>
+            <div><dt>アプリ更新署名</dt><dd id="spec-signed">RSA-3072 + SHA-256</dd></div>
+            <div><dt>対応機種</dt><dd>WS-C3750G-24T-E</dd></div>
+          </dl>
+        </aside>
+      </div>
+    </section>
+
+    <section class="section" id="features">
+      <div class="container">
+        <h2 class="section-title">主な機能</h2>
+        <div class="feature-grid">
+          <article class="feature-card">
+            <div class="feature-icon">24P</div>
+            <h3>24ポート可視化 &amp; 通信量グラフ</h3>
+            <p>全24ポートのリンク状態・速度・VLAN・エラーカウンタを自動更新。送受信トラフィックの推移をグラフで把握できます。</p>
+          </article>
+          <article class="feature-card">
+            <div class="feature-icon">VLAN</div>
+            <h3>VLAN / VTP・ポート制御</h3>
+            <p>VLANの作成・削除、アクセスポート割り当て、ポート有効化/無効化、VTP Transparent切替を実行前プレビュー付きで操作できます。</p>
+          </article>
+          <article class="feature-card">
+            <div class="feature-icon">L3</div>
+            <h3>L3 ルーティング &amp; 疎通テスト</h3>
+            <p>IPルーティング有効化、VLAN別IP（SVI）、静的ルート設定、送信元指定のPing疎通確認まで画面内で完結します。</p>
+          </article>
+          <article class="feature-card">
+            <div class="feature-icon">SYS</div>
+            <h3>3750G 本体リソース診断</h3>
+            <p>CPU使用率、処理用/I/Oメモリー、フラッシュ空き容量、TCAM使用率、ファン・温度・電源状態とMACテーブルを確認できます。</p>
+          </article>
+          <article class="feature-card">
+            <div class="feature-icon">BKP</div>
+            <h3>変更前の自動バックアップ</h3>
+            <p>設定変更を実行するたびにPCローカルへ自動保存。いつでも過去の世代へ戻せる復元機能と設定テキスト出力を備えています。</p>
+          </article>
+          <article class="feature-card">
+            <div class="feature-icon">UPD</div>
+            <h3>署名付き自動アップデート</h3>
+            <p>起動時に本サイトの <code>/latest.signed</code> を確認し、RSA-3072署名とSHA-256を検証した上で次回起動時に安全に更新します。</p>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <section class="section" id="verify">
+      <div class="container">
+        <div class="verify-box">
+          <div class="verify-head">
+            <div>
+              <h2>配布ファイルの整合性検証（SHA-256）</h2>
+              <p class="muted">ダウンロード後、PowerShell の <code>Get-FileHash</code> で以下のハッシュ値と一致することを確認できます。</p>
+            </div>
+            <button type="button" class="btn btn-small" id="copy-hash" disabled>ハッシュをコピー</button>
+          </div>
+          <pre class="code-block"><code id="sha256-value">読み込み中…</code></pre>
+          <pre class="code-block code-cmd"><code>Get-FileHash .\SwitchDesk.exe -Algorithm SHA256</code></pre>
+          <p class="note">
+            ※ 本実行ファイルには Windows 用の商用コード署名（Authenticode）は付与されていません。初回起動時に SmartScreen が表示される場合は、上記 SHA-256 が GitHub Releases の <code>SHA256SUMS.txt</code> と一致することを確認した上で実行してください。
+          </p>
+        </div>
+      </div>
+    </section>
+
+    <section class="section" id="requirements">
+      <div class="container two-col">
+        <div class="info-card">
+          <h2>動作環境・接続条件</h2>
+          <ul>
+            <li><strong>OS</strong>：Windows 10 / 11（64bit / x64）</li>
+            <li><strong>ランタイム</strong>：.NET Framework 4.8 および Microsoft Edge WebView2 Runtime</li>
+            <li><strong>対象スイッチ</strong>：Cisco Catalyst 3750G（<code>WS-C3750G-24T-E</code>）</li>
+            <li><strong>接続方式</strong>：USB シリアルコンソール（<code>COM4</code> / <code>9600 bps</code>）</li>
+          </ul>
+          <p class="muted">Tera Term などのシリアル端末ソフトを終了してから起動してください。初回接続時にスイッチの製造番号をPCに登録します。</p>
+        </div>
+
+        <div class="info-card">
+          <h2>セキュリティとデータの取り扱い</h2>
+          <ul>
+            <li><strong>CI 自動ビルド</strong>：GitHub Actions（<code>windows-latest</code>）上でソースコードからビルド・テスト・署名を実行しています。</li>
+            <li><strong>ローカル保存</strong>：スイッチの設定バックアップは <code>%LOCALAPPDATA%\SwitchDesk\</code> にのみ保存され、外部サーバーへ送信されません。</li>
+            <li><strong>更新範囲</strong>：自動更新の対象は SwitchDesk 本体のみです。スイッチの IOS 書き換えは行いません。</li>
+          </ul>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="container footer-inner">
+      <span>独立開発の管理ツールです。Cisco の公式製品ではなく、Cisco IOS は含まれません。</span>
+      <span>Hosted on Cloudflare Workers · Built with GitHub Actions</span>
+    </div>
+  </footer>
+
+  <script src="/app.js"></script>
+</body>
+</html>

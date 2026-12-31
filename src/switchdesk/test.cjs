@@ -1,0 +1,36 @@
+const assert=require('node:assert/strict'),fs=require('fs'),os=require('os'),path=require('path')
+process.env.LOCALAPPDATA=fs.mkdtempSync(path.join(os.tmpdir(),'switch-test-'))
+const {build,save}=require('./server.cjs')
+const x={config:'test',ports:Array.from({length:24},(_,i)=>({id:i+1,off:false,mode:'default',vlan:'1',access:1})),vtp:'Server',vlans:[{id:1,name:'default'}]}
+const make=(kind,data)=>build({kind,...data},x)
+let id=save(x,'test')
+assert.throws(()=>make('restore',{id}),/変更点/)
+assert.throws(()=>make('toggle',{id:25,off:true}))
+assert.throws(()=>make('vlan',{id:9,name:'abc\nend'}))
+assert(make('vlan',{id:9,name:'lab'}).includes('name lab'))
+assert(make('vtp',{mode:'Transparent'}).includes('vtp mode transparent'))
+assert(make('toggle',{id:2,off:true}).includes('shutdown'))
+assert(make('persist').includes('write memory'))
+x.vlans.push({id:9,name:'lab'})
+assert(make('assign',{id:1,vlan:9}).includes('switchport access vlan 9'))
+Object.assign(x.ports[0],{mode:'access',access:9,off:true})
+assert.throws(()=>make('remove',{id:9}))
+x.vtp='Transparent'
+const lines=make('restore',{id})
+for(const line of ['vtp mode server','no shutdown','no switchport access vlan','no switchport mode','no vlan 9'])assert(lines.includes(line))
+console.log('OK')
+const l=require('./l3.cjs')
+const home={config:'ip routing\ninterface Vlan1\n ip address 192.168.0.2 255.255.255.0\n!\n',vlans:[{id:1},{id:10}]}
+const def={kind:'l3route',dest:'0.0.0.0',via:'192.168.0.1'}
+assert(l.build(def,home).includes('ip route 0.0.0.0 0.0.0.0 192.168.0.1'))
+assert.throws(()=>l.build({...def,via:'192.168.10.1'},home))
+assert.throws(()=>l.build({...def,via:'192.168.0.1\nreload'},home))
+assert(l.build({kind:'l3routing',enabled:false},home).includes('no ip routing'))
+let svi={kind:'l3svi',id:10,ip:'192.168.10.1'}
+assert.throws(()=>l.build({...svi,ip:'192.168.0.3'},home))
+assert(l.build(svi,home).includes('ip address 192.168.10.1 255.255.255.0'))
+home.config+='interface Vlan10\n ip address 192.168.10.1 255.255.255.0\n!\nip route 0.0.0.0 0.0.0.0 192.168.0.1\n'
+l.verify(svi,home);l.verify(def,home)
+assert(l.build({...def,remove:true},home).includes('no ip route 0.0.0.0 0.0.0.0 192.168.0.1'))
+assert(l.build({...svi,remove:true},home).includes('no ip address'))
+console.log('L3 OK')
