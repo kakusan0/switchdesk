@@ -1,29 +1,52 @@
 const {SerialPort}=require('serialport')
-let port,buf='',prompt,ready=false
+let port,buf='',prompt,ready=false,comPath='COM4'
 const sleep=t=>new Promise(r=>setTimeout(r,t))
+
+async function listPorts(){
+ try{
+  const list=await SerialPort.list()
+  return list.map(p=>({path:p.path,name:p.friendlyName||p.manufacturer||p.path}))
+ }catch{return [{path:comPath,name:comPath}]}
+}
+function getPort(){return comPath}
+async function setPort(next){
+ if(typeof next!=='string'||!/^COM\d{1,3}$/i.test(next.trim()))throw Error('COMポート名が不正です')
+ const norm=next.trim().toUpperCase()
+ if(norm===comPath&&port?.isOpen)return comPath
+ ready=false
+ if(port?.isOpen){await new Promise(ok=>port.close(ok))}
+ port=null
+ comPath=norm
+ return comPath
+}
 async function cmd(c){
  buf=''
  port.write(c+'\r')
  for(let i=0;i<300;i++){
- await sleep(50)
- if(!port.isOpen)break
- if(/(?:^|\n)[\w.-]+(?:\(config[^)]*\))?[>#]\s*$/.test(buf)){
- const s=buf.replace(/\r/g,'').trimEnd()
- prompt=s.split('\n').pop()
- if(/% (Invalid|Incomplete|Ambiguous|Error|Failed|Access|VLAN creation|Command rejected|Authorization|Not allowed)/i.test(s))throw Error('IOSがコマンドを拒否しました '+c)
- return s.split('\n').slice(1,-1).join('\n')
+  await sleep(50)
+  if(!port.isOpen)break
+  if(/(?:^|\n)[\w.-]+(?:\(config[^)]*\))?[>#]\s*$/.test(buf)){
+   const s=buf.replace(/\r/g,'').trimEnd()
+   prompt=s.split('\n').pop()
+   if(/% (Invalid|Incomplete|Ambiguous|Error|Failed|Access|VLAN creation|Command rejected|Authorization|Not allowed)/i.test(s))throw Error('IOSがコマンドを拒否しました '+c)
+   return s.split('\n').slice(1,-1).join('\n')
+  }
+  if(/Password:|Username:|\[yes\/no\]:\s*$/i.test(buf))throw Error('コンソールでログインまたは初期設定を完了してください')
  }
- if(/Password:|Username:|\[yes\/no\]:\s*$/i.test(buf))throw Error('コンソールでログインまたは初期設定を完了してください')
- }
- throw Error('COM4 の応答待ちがタイムアウトしました')
+ throw Error(comPath+' の応答待ちがタイムアウトしました')
 }
 async function connect(){
  if(!port?.isOpen){
- ready=false
- port=new SerialPort({path:'COM4',baudRate:9600,autoOpen:false})
- port.on('data',d=>buf+=d.toString('ascii'))
- port.on('error',()=>ready=false)
- await new Promise((ok,no)=>port.open(e=>e?no(Error('COM4 を開けません。USB接続と他の端末ソフトを確認してください')):ok()))
+  ready=false
+  const avail=await listPorts()
+  if(avail.length&&!avail.some(p=>p.path.toUpperCase()===comPath.toUpperCase())){
+   const usb=avail.find(p=>/usb|serial|ch340|ftdi|cp210|prolific/i.test(p.name))||avail[0]
+   if(usb&&/^COM\d{1,3}$/i.test(usb.path))comPath=usb.path.toUpperCase()
+  }
+  port=new SerialPort({path:comPath,baudRate:9600,autoOpen:false})
+  port.on('data',d=>buf+=d.toString('ascii'))
+  port.on('error',()=>ready=false)
+  await new Promise((ok,no)=>port.open(e=>e?no(Error(comPath+' を開けません。USB接続と他の端末ソフトを確認してください')):ok()))
  }
  if(ready)return
  await cmd('')
@@ -40,8 +63,8 @@ async function connect(){
 async function read(full=false){
  const ports=[],vlans=[]
  for(const line of (await cmd('show interfaces status')).split('\n')){
- const m=line.match(/^Gi1\/0\/(\d+)\s+.*?\b(connected|notconnect|disabled|err-disabled|inactive|suspended|monitoring|notconnect:.*?|faulty)\s+(\S+)\s+(\S+)\s+(\S+)/)
- if(m)ports.push({id:+m[1],status:m[2],vlan:m[3],duplex:m[4],speed:m[5]})
+  const m=line.match(/^Gi1\/0\/(\d+)\s+(.{0,18}?)\s+\b(connected|notconnect|disabled|err-disabled|inactive|suspended|monitoring|notconnect:.*?|faulty)\s+(\S+)\s+(\S+)\s+(\S+)/)
+  if(m)ports.push({id:+m[1],desc:m[2].trim(),status:m[3],vlan:m[4],duplex:m[5],speed:m[6]})
  }
  if(ports.length!==24||ports.some((p,i)=>p.id!==i+1))throw Error('24ポートの取得が不完全です')
  const rows=[...(await cmd('show interfaces counters')).matchAll(/^\s*Gi1\/0\/(\d+)\s+(\d+)\s+\d+\s+\d+\s+\d+/gm)]
@@ -50,30 +73,30 @@ async function read(full=false){
  for(const m of (await cmd('show vlan brief')).matchAll(/^(\d+)\s+(\S+)\s+(\S+)/gm))if(+m[1]<=1001)vlans.push({id:+m[1],name:m[2]})
  const vtp=(await cmd('show vtp status | include Operating')).match(/Mode\s*:\s*(\w+)/)?.[1]
  if(!vtp||!vlans.some(v=>v.id===1))throw Error('VLAN情報を取得できません')
- const data={ports,vlans,vtp,time:Date.now()}
+ const data={ports,vlans,vtp,comPort:comPath,time:Date.now()}
  if(full){
- const raw=await cmd('show running-config')
- const config=raw.slice(raw.indexOf('Current configuration')).split('\n').slice(1).join('\n').trim()
- if(!config.endsWith('\nend')||!config.includes('version '))throw Error('設定の読み込みが不完全です')
- data.config=config
- for(const p of ports){
- const section=config.split('interface GigabitEthernet1/0/'+p.id+'\n')[1]?.split('\n!')[0]
- if(section===undefined)throw Error('ポート設定を読み取れません')
- p.mode=section.match(/^ switchport mode (.+)$/m)?.[1]||'default'
- p.access=+(section.match(/^ switchport access vlan (\d+)/m)?.[1]||1)
- p.off=/^ shutdown$/m.test(section)
- }
+  const raw=await cmd('show running-config')
+  const config=raw.slice(raw.indexOf('Current configuration')).split('\n').slice(1).join('\n').trim()
+  if(!config.endsWith('\nend')||!config.includes('version '))throw Error('設定の読み込みが不完全です')
+  data.config=config
+  for(const p of ports){
+   const section=config.split('interface GigabitEthernet1/0/'+p.id+'\n')[1]?.split('\n!')[0]
+   if(section===undefined)throw Error('ポート設定を読み取れません')
+   p.mode=section.match(/^ switchport mode (.+)$/m)?.[1]||'default'
+   p.access=+(section.match(/^ switchport access vlan (\d+)/m)?.[1]||1)
+   p.off=/^ shutdown$/m.test(section)
+   p.desc=section.match(/^ description (.+)$/m)?.[1]?.trim()||p.desc||''
+  }
  }
  return data
 }
 async function apply(lines){
  try{
- for(const line of lines){
- if(line==='write memory'){
- if(!(await cmd(line)).includes('[OK]'))throw Error('保存を確認できません')
- }else await cmd(line)
- }
+  for(const line of lines){
+   if(line==='write memory'){
+    if(!(await cmd(line)).includes('[OK]'))throw Error('保存を確認できません')
+   }else await cmd(line)
+  }
  }finally{if(prompt?.includes('('))await cmd('end')}
 }
-module.exports={connect,read,apply,cmd,reset:()=>ready=false}
-
+module.exports={connect,read,apply,cmd,listPorts,getPort,setPort,reset:()=>ready=false}

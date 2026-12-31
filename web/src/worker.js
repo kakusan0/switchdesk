@@ -37,7 +37,36 @@ export default {
       );
     }
 
-    // 2. Signed manifest for SwitchDesk.exe built-in auto-updater
+    // 2. Recent GitHub Releases (Changelog / Release Notes)
+    if (url.pathname === '/api/releases') {
+      const upstream = await fetch(`https://api.github.com/repos/${repo}/releases?per_page=5`, {
+        headers: {
+          'User-Agent': 'SwitchDesk-Web/1.0',
+          Accept: 'application/vnd.github+json',
+        },
+        cf: { cacheTtl: 120, cacheEverything: true },
+      });
+      if (!upstream.ok) {
+        return Response.json(
+          { releases: [] },
+          { status: 200, headers: { ...secHeaders, 'Cache-Control': 'public, max-age=60' } }
+        );
+      }
+      const raw = await upstream.json();
+      const releases = (Array.isArray(raw) ? raw : []).map((r) => ({
+        tag: r.tag_name,
+        name: r.name || r.tag_name,
+        publishedAt: r.published_at,
+        url: r.html_url,
+        body: r.body || '',
+      }));
+      return Response.json(
+        { releases },
+        { headers: { ...secHeaders, 'Cache-Control': 'public, max-age=120' } }
+      );
+    }
+
+    // 3. Signed manifest for SwitchDesk.exe built-in auto-updater
     if (url.pathname === '/latest.signed') {
       const upstream = await fetch(`${releaseBase}/latest.signed`, {
         method: request.method,
@@ -57,7 +86,7 @@ export default {
       });
     }
 
-    // 3. Stream SwitchDesk.exe directly from GitHub Releases latest
+    // 4. Stream SwitchDesk.exe directly from GitHub Releases latest
     if (url.pathname === '/SwitchDesk.exe') {
       const upstream = await fetch(`${releaseBase}/SwitchDesk.exe`, {
         method: request.method,
@@ -78,7 +107,7 @@ export default {
       });
     }
 
-    // 4. Static web assets
+    // 5. Static web assets
     const assetRes = await env.ASSETS.fetch(request);
     const headers = new Headers(assetRes.headers);
     headers.set('X-Content-Type-Options', 'nosniff');

@@ -19,6 +19,7 @@ x.vtp='Transparent'
 const lines=make('restore',{id})
 for(const line of ['vtp mode server','no shutdown','no switchport access vlan','no switchport mode','no vlan 9'])assert(lines.includes(line))
 console.log('OK')
+
 const l=require('./l3.cjs')
 const home={config:'ip routing\ninterface Vlan1\n ip address 192.168.0.2 255.255.255.0\n!\n',vlans:[{id:1},{id:10}]}
 const def={kind:'l3route',dest:'0.0.0.0',via:'192.168.0.1'}
@@ -34,3 +35,58 @@ l.verify(svi,home);l.verify(def,home)
 assert(l.build({...def,remove:true},home).includes('no ip route 0.0.0.0 0.0.0.0 192.168.0.1'))
 assert(l.build({...svi,remove:true},home).includes('no ip address'))
 console.log('L3 OK')
+
+// Extended features tests
+const feat=require('./features.cjs')
+assert(make('portdesc',{id:2,desc:'ThinkPad LAN'}).includes('description ThinkPad LAN'))
+assert(make('portdesc',{id:2,desc:''}).includes('no description'))
+assert.throws(()=>make('portdesc',{id:2,desc:'bad\nreload'}))
+
+const trunkLines=make('trunk',{id:24,enabled:true,vlans:'10,20,30'})
+assert(trunkLines.includes('switchport trunk encapsulation dot1q'))
+assert(trunkLines.includes('switchport mode trunk'))
+assert(trunkLines.includes('switchport trunk allowed vlan 10,20,30'))
+assert.throws(()=>make('trunk',{id:24,enabled:true,vlans:'9999'}))
+
+const secLines=make('portsec',{id:5,enabled:true,max:2,violation:'restrict',storm:25})
+assert(secLines.includes('switchport port-security'))
+assert(secLines.includes('switchport port-security maximum 2'))
+assert(secLines.includes('storm-control broadcast level 25.00'))
+
+const dhcpLines=make('dhcpPool',{name:'VLAN10_HOME',network:'192.168.10.0',router:'192.168.10.1',dns:'1.1.1.1 8.8.8.8'})
+assert(dhcpLines.includes('ip dhcp pool VLAN10_HOME'))
+assert(dhcpLines.includes('network 192.168.10.0 255.255.255.0'))
+assert(dhcpLines.includes('default-router 192.168.10.1'))
+assert(dhcpLines.includes('dns-server 1.1.1.1 8.8.8.8'))
+assert(make('dhcpExclude',{start:'192.168.10.1',end:'192.168.10.20'}).includes('ip dhcp excluded-address 192.168.10.1 192.168.10.20'))
+
+const aclIso=make('aclRule',{name:'IOT_ISOLATE',preset:'isolate',srcNet:'192.168.30.0'})
+assert(aclIso.includes('ip access-list extended IOT_ISOLATE'))
+assert(aclIso.includes('permit ip any any'))
+assert(make('aclApply',{vlan:30,name:'IOT_ISOLATE',dir:'in'}).includes('ip access-group IOT_ISOLATE in'))
+
+const lacpLines=make('lacp',{group:1,ports:[15,16],mode:'active'})
+assert(lacpLines.includes('channel-group 1 mode active'))
+const spanLines=make('span',{session:1,src:2,dst:23,dir:'both'})
+assert(spanLines.includes('monitor session 1 source interface Gi1/0/2 both'))
+assert(spanLines.includes('monitor session 1 destination interface Gi1/0/23'))
+
+const parsed=feat.parseAdvanced('ip dhcp excluded-address 192.168.10.1 192.168.10.20\nip dhcp pool HOME\n network 192.168.10.0 255.255.255.0\n default-router 192.168.10.1\n!\ninterface GigabitEthernet1/0/2\n description ThinkPad\n switchport mode trunk\n switchport trunk allowed vlan 10,20\n channel-group 1 mode active\n!\ninterface Vlan30\n ip access-group IOT_ISOLATE in\n!\nip access-list extended IOT_ISOLATE\n deny ip 192.168.30.0 0.0.0.255 192.168.10.0 0.0.0.255\n permit ip any any\n!\nmonitor session 1 source interface Gi1/0/2 both\nmonitor session 1 destination interface Gi1/0/23\n')
+assert.equal(parsed.dhcpPools.length,1)
+assert.equal(parsed.dhcpExcluded.length,1)
+assert.equal(parsed.portMeta[2].desc,'ThinkPad')
+assert.equal(parsed.portMeta[2].channelGroup,1)
+assert.equal(parsed.acls.length,1)
+assert.equal(parsed.aclBindings[0].vlan,30)
+assert.equal(parsed.spans[0].destinations[0],23)
+
+const dRes=feat.diffLines('a\nb\nc','a\nx\nc\nd')
+assert.equal(dRes.added,2)
+assert.equal(dRes.removed,1)
+
+const st=feat.createStore(()=>process.env.LOCALAPPDATA)
+st.saveDevice('0011.2233.4455','ThinkPad',true)
+assert.equal(st.getDevices()['0011.2233.4455'].label,'ThinkPad')
+st.appendMetric({time:Date.now(),rxTotal:1000,txTotal:2000,cpu:5})
+assert.equal(st.getMetrics().length,1)
+console.log('FEATURES OK')

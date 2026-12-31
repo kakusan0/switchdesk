@@ -1,7 +1,7 @@
 let closing=false,active=0
 const pause=ms=>new Promise(r=>setTimeout(r,ms))
 async function dispatch(a){
- if(!a){poll();return {state,history,busy,err,notice,files:list()}}
+ if(!a){poll();const outAlerts=alerts.splice(0);return {state,history,busy,err,notice,files:list(),comPort:d.getPort(),alerts:outAlerts}}
  if(a.kind==='export')return {text:JSON.parse(fs.readFileSync(file(a.id))).config}
  while(busy==='poll')await pause(120)
  check(!closing,'終了処理中です')
@@ -21,9 +21,9 @@ rl.on('line',async line=>{
  active++
  let id
  try{
- const msg=JSON.parse(line);id=msg.id
- const value=await dispatch(msg.action)
- process.stdout.write(JSON.stringify({id,value})+'\n')
+  const msg=JSON.parse(line);id=msg.id
+  const value=await dispatch(msg.action)
+  process.stdout.write(JSON.stringify({id,value})+'\n')
  }catch(e){process.stdout.write(JSON.stringify({id,error:e.message})+'\n')}
  finally{active--}
 })
