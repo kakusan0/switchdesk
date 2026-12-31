@@ -128,6 +128,43 @@ async function job(a){
   notice='接続方式を '+(tr.mode==='ssh'?'SSH ('+tr.sshHost+')':tr.comPort)+' に切り替えました'
   return {transport:tr,current:d.getPort()}
  }
+ if(a.kind==='profiles'){
+  const settings=store.getSettings()
+  let profiles=Array.isArray(settings.profiles)?settings.profiles:[]
+  if(!profiles.length){
+   profiles=[{id:'default',name:'メイン 3750G',mode:d.getTransport().mode||'serial',comPort:d.getTransport().comPort||'COM4',sshHost:d.getTransport().sshHost||'',sshUser:d.getTransport().sshUser||'admin',note:'既定プロファイル'}]
+  }
+  let activeId=settings.activeProfileId||profiles[0].id
+  if(a.save){
+   const name=String(a.name||'').trim().slice(0,40)
+   check(name.length>0,'スイッチ名を入力してください')
+   const mode=a.mode==='ssh'?'ssh':'serial'
+   const id=a.id&&/^[a-z0-9_-]{1,32}$/i.test(a.id)?a.id:('sw_'+Date.now())
+   const entry={id,name,mode,comPort:String(a.comPort||'COM4').trim().toUpperCase(),sshHost:String(a.sshHost||'').trim(),sshUser:String(a.sshUser||'admin').trim(),note:String(a.note||'').trim().slice(0,60)}
+   profiles=[...profiles.filter(p=>p.id!==id),entry]
+   store.saveSettings({profiles,activeProfileId:activeId})
+   return {profiles,activeId}
+  }
+  if(a.removeId){
+   check(profiles.length>1,'最後の1台のプロファイルは削除できません')
+   profiles=profiles.filter(p=>p.id!==a.removeId)
+   if(activeId===a.removeId)activeId=profiles[0].id
+   store.saveSettings({profiles,activeProfileId:activeId})
+   return {profiles,activeId}
+  }
+  if(a.selectId){
+   const target=profiles.find(p=>p.id===a.selectId)
+   check(target,'指定されたプロファイルが見つかりません')
+   const tr=await d.setTransport({mode:target.mode,comPort:target.comPort,sshHost:target.sshHost,sshUser:target.sshUser})
+   state=null;history=[];err=''
+   activeId=target.id
+   store.saveSettings({profiles,activeProfileId:activeId,transport:tr,comPort:tr.comPort})
+   notice='スイッチを「'+target.name+'」へ切り替えました'
+   return {profiles,activeId,transport:tr,current:d.getPort()}
+  }
+  return {profiles,activeId}
+ }
+ if(a.kind==='subnet')return ex.calcSubnet(a.cidr)
  if(a.kind==='devices'){
   if(a.mac)return {devices:store.saveDevice(a.mac,a.label,a.trusted)}
   return {devices:store.getDevices()}

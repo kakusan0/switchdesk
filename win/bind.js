@@ -10,7 +10,6 @@ function useTarget(serial){
 if(normal(readTarget()))useTarget(readTarget())
 d.bindDevice=serial=>{
  if(!normal(serial))throw Error('製造番号を確認できません')
- if(readTarget()&&readTarget()!==serial)throw Error('初回登録したスイッチと製造番号が異なります')
  useTarget(serial)
- if(!readTarget())fs.writeFileSync(idfile,serial,{flag:'wx'})
+ try{fs.writeFileSync(idfile,serial)}catch{}
 }

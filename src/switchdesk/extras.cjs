@@ -209,5 +209,40 @@ function buildHtmlReport(data){
 <h2>Syslog（直近）</h2><pre>${esc((data.syslog||[]).map(s=>s.line).join('\n'))}</pre></html>`
 }
 
+function calcSubnet(input){
+ const m=String(input||'').trim().match(/^(\d{1,3}(?:\.\d{1,3}){3})\/(\d{1,2})$/)
+ must(m,'CIDR形式（例 192.168.10.0/24）で入力してください')
+ const ipStr=m[1],prefix=+m[2]
+ must(isIPv4(ipStr)&&prefix>=8&&prefix<=30,'IPv4アドレスとプレフィックス（/8〜/30）を確認してください')
+ const toInt=s=>s.split('.').reduce((a,b)=>((a<<8)|(+b))>>>0,0)
+ const toStr=n=>[(n>>>24)&255,(n>>>16)&255,(n>>>8)&255,n&255].join('.')
+ const ip=toInt(ipStr)
+ const mask=prefix===0?0:(0xffffffff<<(32-prefix))>>>0
+ const wild=(~mask)>>>0
+ const network=(ip&mask)>>>0
+ const broadcast=(network|wild)>>>0
+ const firstHost=(network+1)>>>0
+ const lastHost=(broadcast-1)>>>0
+ const hosts=Math.max(0,(broadcast-network)-1)
+ const dhcpExEnd=hosts>=30?(network+20)>>>0:firstHost
+ const dhcpStart=hosts>=30?(network+21)>>>0:Math.min(lastHost,(firstHost+1)>>>0)
+ return {
+  cidr:`${toStr(network)}/${prefix}`,
+  prefix,
+  network:toStr(network),
+  mask:toStr(mask),
+  wildcard:toStr(wild),
+  broadcast:toStr(broadcast),
+  gateway:toStr(firstHost),
+  firstHost:toStr(firstHost),
+  lastHost:toStr(lastHost),
+  hosts,
+  dhcpExcludeStart:toStr(firstHost),
+  dhcpExcludeEnd:toStr(dhcpExEnd),
+  dhcpRange:`${toStr(dhcpStart)} - ${toStr(lastHost)}`,
+  aclExpr:`${toStr(network)} ${toStr(wild)}`
+ }
+}
+
 const KINDS=['stp','qos','snooping','ntp','sshSetup','homeWizard']
-module.exports={KINDS,build,buildMagicPacket,sendWol,parseExtras,parseSyslog,parseTopology,isQuietTime,buildHtmlReport}
+module.exports={KINDS,build,buildMagicPacket,sendWol,parseExtras,parseSyslog,parseTopology,isQuietTime,buildHtmlReport,calcSubnet}

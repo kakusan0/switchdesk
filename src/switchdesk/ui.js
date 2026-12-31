@@ -128,7 +128,7 @@ async function refresh(){
 }
 async function act(a){
  if(working)return
- if(offline&&!['export','exportAllBackups','backupSettings','ports','setcom','setTransport','devices','metrics','diff','wol','schedules'].includes(a.kind))return toast('実機との接続をお待ちください')
+ if(offline&&!['export','exportAllBackups','backupSettings','ports','setcom','setTransport','profiles','subnet','devices','metrics','diff','wol','schedules'].includes(a.kind))return toast('実機との接続をお待ちください')
  working=true;toast('処理中です。ケーブルを抜かずにお待ちください…',180000)
  try{
   const r=await api(a)

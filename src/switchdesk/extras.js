@@ -1,4 +1,59 @@
-let lastSyslog=[]
+let lastSyslog=[],lastSub=null
+async function loadProfiles(){
+ try{
+  const r=await api({kind:'profiles'})
+  const list=r.profiles||[]
+  $('profileSelect').innerHTML=list.map(p=>'<option value="'+esc(p.id)+'">'+esc(p.name)+' ('+(p.mode==='ssh'?'SSH:'+esc(p.sshHost):esc(p.comPort))+')</option>').join('')
+  if(r.activeId)$('profileSelect').value=r.activeId
+  $('profList').innerHTML=list.map(p=>'<div class="row kv"><div><b>'+esc(p.name)+'</b>'+(p.id===r.activeId?' <span class="badge badge-ok">接続対象</span>':'')+'<br><small>'+(p.mode==='ssh'?'SSH '+esc(p.sshUser)+'@'+esc(p.sshHost):esc(p.comPort))+(p.note?' · '+esc(p.note):'')+'</small></div><div><button data-prof-sel="'+esc(p.id)+'">切替</button> '+(list.length>1?'<button class="danger" data-prof-del="'+esc(p.id)+'">削除</button>':'')+'</div></div>').join('')
+ }catch{}
+}
+async function selectProfile(id){
+ try{
+  const r=await api({kind:'profiles',selectId:id})
+  toast('管理対象スイッチを切り替えました（'+r.current+'）')
+  loadProfiles();loadComPorts();refresh()
+ }catch(e){toast(e.message,12000)}
+}
+$('profileSelect').onchange=()=>selectProfile($('profileSelect').value)
+$('profSave').onclick=async()=>{
+ try{
+  await api({kind:'profiles',save:true,name:$('profName').value,mode:$('profMode').value,comPort:$('profCom').value,sshHost:$('profHost').value,sshUser:$('profUser').value,note:$('profNote').value})
+  $('profName').value='';$('profNote').value=''
+  toast('スイッチプロファイルを登録しました')
+  loadProfiles()
+ }catch(e){toast(e.message,10000)}
+}
+$('profList').onclick=async e=>{
+ if(e.target.dataset.profSel)return selectProfile(e.target.dataset.profSel)
+ if(e.target.dataset.profDel){
+  try{await api({kind:'profiles',removeId:e.target.dataset.profDel});toast('プロファイルを削除しました');loadProfiles()}
+  catch(err){toast(err.message,10000)}
+ }
+}
+
+async function runSubnetCalc(){
+ try{
+  const s=await api({kind:'subnet',cidr:$('subCidr').value.trim()})
+  lastSub=s
+  $('subOut').innerHTML=[
+   ['ネットワーク / CIDR',s.cidr],
+   ['サブネットマスク',s.mask],
+   ['ACL ワイルドカード',s.wildcard],
+   ['Cisco ACL 記述例',s.aclExpr],
+   ['推奨ゲートウェイ (SVI)',s.gateway],
+   ['ホスト範囲 / 台数',`${s.firstHost} 〜 ${s.lastHost}（${s.hosts}台）`],
+   ['DHCP 推奨除外 / 配布',`除外 ${s.dhcpExcludeStart}〜${s.dhcpExcludeEnd} / 配布 ${s.dhcpRange}`]
+  ].map(([k,v])=>'<div class="kv"><span>'+k+'</span><code><b>'+esc(v)+'</b></code></div>').join('')
+ }catch(e){$('subOut').innerHTML='<div class="warn">'+esc(e.message)+'</div>';lastSub=null}
+}
+$('subCalc').onclick=runSubnetCalc
+$('subCidr').onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();runSubnetCalc()}}
+$('subToL3').onclick=()=>{if(!lastSub)return;$('addr').value=lastSub.gateway;$('network').click();toast('ゲートウェイ '+lastSub.gateway+' を L3 SVI 欄へ転記しました')}
+$('subToDhcp').onclick=()=>{if(!lastSub)return;$('dhcpNet').value=lastSub.network;$('dhcpGw').value=lastSub.gateway;$('dhcpExStart').value=lastSub.dhcpExcludeStart;$('dhcpExEnd').value=lastSub.dhcpExcludeEnd;$('adv').click();toast('DHCP プール・除外範囲を高度設定へ転記しました')}
+$('subToAcl').onclick=()=>{if(!lastSub)return;$('aclSrcNet').value=lastSub.network;$('adv').click();toast('対象ネットワーク '+lastSub.network+' を ACL 隔離欄へ転記しました')}
+loadProfiles();runSubnetCalc()
+
 function renderSyslog(){
  const q=($('logFilter')?.value||'').trim().toLowerCase()
  const list=q?lastSyslog.filter(x=>x.line.toLowerCase().includes(q)):lastSyslog
