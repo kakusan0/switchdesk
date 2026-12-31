@@ -87,14 +87,12 @@ node test.cjs
 ※ `SWITCHDESK_SIGNING_KEY_XML` 未設定時は警告を出して未署名ビルド（`dist/SwitchDesk.exe` と `dist/latest.json`）を生成します。
 
 ### GitHub Actions による公式ビルド・署名・リリース公開
-- **方法 A（推奨・タグプッシュ）**:
-  ```powershell
-  git tag v1.2.1
-  git push origin v1.2.1
-  ```
-- **方法 B（手動実行）**:
-  GitHub Actions の **Build and Release SwitchDesk** から `workflow_dispatch` を実行（バージョン指定可）。
-- ワークフロー成功後、GitHub Releases（`releases/latest`）に `SwitchDesk.exe` / `latest.signed` / `latest.json` / `SHA256SUMS.txt` が自動公開され、`switchdesk-web` にも最大60秒のキャッシュ後に自動反映されます（Worker の再デプロイは不要）。
+- **自動差分リリース（推奨・`main` プッシュ連動）**:
+  - `src/switchdesk/**` または `win/**` に変更を含めて `main` へプッシュすると、ワークフローが前リリース（`releases/latest`）とソースハッシュ／差分を自動比較します。
+  - **前バージョンと異なる場合のみ** パッチバージョンを自動インクリメント（例: `v1.2.0` → `v1.2.1`）して `SwitchDesk.exe` をビルド・RSA-3072 署名し、GitHub Releases へ自動公開します。差分がなければビルド・リリースをスキップします。
+- **明示バージョン指定（タグプッシュ／手動実行）**:
+  - メジャー／マイナーバージョンを上げたい場合は `git tag v1.3.0 && git push origin v1.3.0` を実行するか、GitHub Actions の **Build and Release SwitchDesk** から `workflow_dispatch` を実行します（`force_release=true` で差分なしでも強制ビルド可）。
+- リリース公開後、`switchdesk-web`（Cloudflare Workers）にも最大60秒キャッシュ後に自動反映されます（Worker の再デプロイは不要）。
 
 ### 配信用 Web サイト（`web/`）の更新デプロイ
 `web/` 配下（HTML / CSS / JS / `worker.js`）を変更した場合のみ Cloudflare Workers へデプロイします。

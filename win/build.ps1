@@ -1,6 +1,8 @@
 param(
   [string]$Version = "1.2.0.0",
-  [string]$OutDir = ""
+  [string]$OutDir = "",
+  [string]$SourceHash = "",
+  [string]$CommitSha = ""
 )
 
 $ErrorActionPreference = 'Stop'
@@ -149,15 +151,17 @@ try {
 
   # 9. Write latest.json metadata for the distribution web site
   $meta = [ordered]@{
-    version    = $asmVer
-    tag        = "v$($parts[0..2] -join '.')"
-    fileName   = "SwitchDesk.exe"
-    size       = $size
-    sizeMiB    = $sizeMiB
-    sha256     = $hash
-    builtAt    = (Get-Date).ToUniversalTime().ToString("yyyy-MM-ddTHH:mm:ssZ")
-    signed     = [bool]$env:SWITCHDESK_SIGNING_KEY_XML
-    repository = "https://github.com/kakusan0/switchdesk"
+    version      = $asmVer
+    tag          = "v$($parts[0..2] -join '.')"
+    fileName     = "SwitchDesk.exe"
+    size         = $size
+    sizeMiB      = $sizeMiB
+    sha256       = $hash
+    sourceSha256 = $SourceHash
+    commitSha    = $CommitSha
+    builtAt      = (Get-Date).ToUniversalTime().ToString("yyyy-MM-ddTHH:mm:ssZ")
+    signed       = [bool]$env:SWITCHDESK_SIGNING_KEY_XML
+    repository   = "https://github.com/kakusan0/switchdesk"
   }
   $json = $meta | ConvertTo-Json -Depth 3
   [IO.File]::WriteAllText((Join-Path $OutDir 'latest.json'), $json, [Text.UTF8Encoding]::new($false))

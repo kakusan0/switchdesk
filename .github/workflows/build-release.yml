@@ -2,21 +2,31 @@ name: Build and Release SwitchDesk
 
 on:
   push:
+    branches:
+      - main
+    paths:
+      - 'src/switchdesk/**'
+      - 'win/**'
+      - '.github/workflows/build-release.yml'
     tags:
       - 'v*'
   workflow_dispatch:
     inputs:
       version:
-        description: 'Release version (e.g. 1.2.0)'
-        required: true
-        default: '1.2.0'
-      publish_release:
-        description: 'Publish to GitHub Releases'
+        description: 'Release version (leave empty or "auto" to auto-bump patch version)'
+        required: false
+        default: 'auto'
+      force_release:
+        description: 'Force build and release even if identical to previous version'
         type: boolean
-        default: true
+        default: false
 
 permissions:
   contents: write
+
+concurrency:
+  group: switchdesk-release
+  cancel-in-progress: false
 
 jobs:
   build-windows:
@@ -24,49 +34,145 @@ jobs:
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Compare with previous release and determine version
+        id: check
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          # Compute deterministic SHA-256 of app & Windows wrapper sources (ignoring AssemblyVersion lines)
+          $files = Get-ChildItem -Path src/switchdesk, win -File -Recurse |
+            Where-Object { $_.FullName -notmatch '[\\/](node_modules|app|sdk)[\\/]' } |
+            Sort-Object FullName
+          $sb = [Text.StringBuilder]::new()
+          foreach ($f in $files) {
+            $rel = [IO.Path]::GetRelativePath($PWD.Path, $f.FullName).Replace('\', '/')
+            $content = [IO.File]::ReadAllText($f.FullName, [Text.Encoding]::UTF8)
+            if ($rel -eq 'win/Update.cs') {
+              $content = [Regex]::Replace($content, '\[assembly:Assembly(File)?Version\("[^"]+"\)\]', '')
+            }
+            $bytes = [Text.Encoding]::UTF8.GetBytes($content.Replace("`r`n", "`n"))
+            $h = [BitConverter]::ToString([Security.Cryptography.SHA256]::Create().ComputeHash($bytes)).Replace('-', '')
+            [void]$sb.AppendLine("${rel}:${h}")
+          }
+          $sourceHash = [BitConverter]::ToString(
+            [Security.Cryptography.SHA256]::Create().ComputeHash([Text.Encoding]::UTF8.GetBytes($sb.ToString()))
+          ).Replace('-', '')
+
+          $prevTag = ''
+          $prevSourceHash = ''
+          try {
+            $relJson = gh release view --json tagName 2>$null
+            if ($LASTEXITCODE -eq 0 -and $relJson) {
+              $prevTag = ($relJson | ConvertFrom-Json).tagName
+            }
+          } catch {}
+
+          if ($prevTag) {
+            try {
+              $prevMeta = Invoke-RestMethod -Uri "https://github.com/${{ github.repository }}/releases/download/$prevTag/latest.json" -TimeoutSec 15
+              if ($prevMeta.sourceSha256) { $prevSourceHash = [string]$prevMeta.sourceSha256 }
+            } catch {}
+          }
+
+          $changed = $false
+          $reason = ''
+          if (-not $prevTag) {
+            $changed = $true
+            $reason = 'No previous release found'
+          } elseif ($prevSourceHash) {
+            if ($prevSourceHash -ne $sourceHash) {
+              $changed = $true
+              $reason = "Source hash changed ($($prevSourceHash.Substring(0,8)) -> $($sourceHash.Substring(0,8)))"
+            } else {
+              $reason = "Source hash identical to $prevTag ($($sourceHash.Substring(0,8)))"
+            }
+          } else {
+            # Fallback for releases created before sourceSha256 was recorded: compare git diff against previous tag
+            git diff --quiet "$prevTag..HEAD" -- src/switchdesk win
+            if ($LASTEXITCODE -ne 0) {
+              $changed = $true
+              $reason = "Files in src/switchdesk or win changed since $prevTag"
+            } else {
+              $reason = "No changes in src/switchdesk or win since $prevTag"
+            }
+          }
+
+          $isTagPush = "${{ github.ref_type }}" -eq "tag"
+          $force = "${{ inputs.force_release }}" -eq "true"
+          $shouldRelease = $changed -or $isTagPush -or $force
+
+          # Determine target version
+          $inputVer = "${{ inputs.version }}".Trim()
+          if ($isTagPush) {
+            $raw = "${{ github.ref_name }}"
+          } elseif ($inputVer -and $inputVer -ne 'auto') {
+            $raw = $inputVer
+          } elseif ($prevTag -match '^v?(\d+)\.(\d+)\.(\d+)$') {
+            $raw = "$($Matches[1]).$($Matches[2]).$([int]$Matches[3] + 1)"
+          } else {
+            $raw = '1.2.0'
+          }
+
+          $clean = $raw.TrimStart('v')
+          $parts = $clean.Split('.')
+          while ($parts.Count -lt 3) { $parts += '0' }
+          $tag = "v$($parts[0..2] -join '.')"
+          $asm = "$($parts[0..2] -join '.').0"
+
+          Write-Host "Previous release: $(if ($prevTag) { $prevTag } else { '(none)' })"
+          Write-Host "Comparison: $reason"
+          Write-Host "Should release: $shouldRelease (target: $tag / $asm)"
+
+          "should_release=$($shouldRelease.ToString().ToLower())" | Out-File -FilePath $env:GITHUB_OUTPUT -Append
+          "changed=$($changed.ToString().ToLower())" | Out-File -FilePath $env:GITHUB_OUTPUT -Append
+          "reason=$reason" | Out-File -FilePath $env:GITHUB_OUTPUT -Append
+          "prev_tag=$prevTag" | Out-File -FilePath $env:GITHUB_OUTPUT -Append
+          "tag=$tag" | Out-File -FilePath $env:GITHUB_OUTPUT -Append
+          "asm=$asm" | Out-File -FilePath $env:GITHUB_OUTPUT -Append
+          "source_hash=$sourceHash" | Out-File -FilePath $env:GITHUB_OUTPUT -Append
+
+      - name: Skip notice when unchanged
+        if: steps.check.outputs.should_release != 'true'
+        shell: pwsh
+        run: |
+          Write-Host "Skipping build & release: ${{ steps.check.outputs.reason }}"
 
       - name: Setup Node.js 24 (x64)
+        if: steps.check.outputs.should_release == 'true'
         uses: actions/setup-node@v4
         with:
           node-version: '24'
           architecture: 'x64'
 
       - name: Run SwitchDesk unit tests
+        if: steps.check.outputs.should_release == 'true'
         working-directory: src/switchdesk
         shell: pwsh
         run: |
           npm ci
           node test.cjs
 
-      - name: Determine release version
-        id: ver
-        shell: pwsh
-        run: |
-          if ("${{ github.event_name }}" -eq "workflow_dispatch") {
-            $raw = "${{ inputs.version }}"
-          } else {
-            $raw = "${{ github.ref_name }}"
-          }
-          $clean = $raw.TrimStart('v')
-          $parts = $clean.Split('.')
-          while ($parts.Count -lt 3) { $parts += '0' }
-          $tag = "v$($parts[0..2] -join '.')"
-          $asm = "$($parts[0..2] -join '.').0"
-          "tag=$tag" | Out-File -FilePath $env:GITHUB_OUTPUT -Append
-          "asm=$asm" | Out-File -FilePath $env:GITHUB_OUTPUT -Append
-          Write-Host "Tag: $tag, AssemblyVersion: $asm"
-
       - name: Build and sign SwitchDesk.exe
+        if: steps.check.outputs.should_release == 'true'
         shell: powershell
         env:
           SWITCHDESK_SIGNING_KEY_XML: ${{ secrets.SWITCHDESK_SIGNING_KEY_XML }}
         run: |
-          .\win\build.ps1 -Version "${{ steps.ver.outputs.asm }}" -OutDir "$PWD\dist"
+          .\win\build.ps1 `
+            -Version "${{ steps.check.outputs.asm }}" `
+            -OutDir "$PWD\dist" `
+            -SourceHash "${{ steps.check.outputs.source_hash }}" `
+            -CommitSha "${{ github.sha }}"
 
       - name: Upload workflow build artifacts
+        if: steps.check.outputs.should_release == 'true'
         uses: actions/upload-artifact@v4
         with:
-          name: SwitchDesk-${{ steps.ver.outputs.tag }}-win-x64
+          name: SwitchDesk-${{ steps.check.outputs.tag }}-win-x64
           path: |
             dist/SwitchDesk.exe
             dist/latest.signed
@@ -74,11 +180,11 @@ jobs:
             dist/SHA256SUMS.txt
 
       - name: Publish GitHub Release
-        if: github.event_name == 'push' || inputs.publish_release == true
+        if: steps.check.outputs.should_release == 'true'
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: ${{ steps.ver.outputs.tag }}
-          name: SwitchDesk ${{ steps.ver.outputs.tag }}
+          tag_name: ${{ steps.check.outputs.tag }}
+          name: SwitchDesk ${{ steps.check.outputs.tag }}
           generate_release_notes: true
           make_latest: true
           files: |
