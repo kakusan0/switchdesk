@@ -134,6 +134,7 @@ jobs:
           "tag=$tag" | Out-File -FilePath $env:GITHUB_OUTPUT -Append
           "asm=$asm" | Out-File -FilePath $env:GITHUB_OUTPUT -Append
           "source_hash=$sourceHash" | Out-File -FilePath $env:GITHUB_OUTPUT -Append
+          exit 0
 
       - name: Skip notice when unchanged
         if: steps.check.outputs.should_release != 'true'
