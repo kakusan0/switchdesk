@@ -37,8 +37,10 @@ jobs:
       - name: Upload firmware build artifacts
         uses: actions/upload-artifact@v4
         with:
-          name: switchcore-v0.7-ppc405-wasm
+          name: switchcore-v0.9-ppc405-elf-wasm
           path: |
             firmware/switchcore/build/switchcore.wasm
+            firmware/switchcore/build/switchcore-ppc405.elf
             firmware/switchcore/build/switchcore-ppc405.o
-            firmware/switchcore/build/hal-ppc405.o
+            firmware/switchcore/build/phy-mdio-ppc405.o
+            firmware/switchcore/build/asic-sim-ppc405.o

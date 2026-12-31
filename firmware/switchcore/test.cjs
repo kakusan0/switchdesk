@@ -10,13 +10,15 @@ function check(label, actual, expected) {
   console.log(`OK ${String(++pass).padStart(2, '0')} ${label}`);
 }
 
-// 1. Verify PowerPC 405 big-endian 32-bit ELF objects
-for (const objName of ['build/switchcore-ppc405.o', 'build/hal-ppc405.o']) {
+// 1. Verify PowerPC 405 big-endian 32-bit ELF objects & linked executable
+for (const objName of ['build/switchcore-ppc405.o', 'build/phy-mdio-ppc405.o', 'build/asic-sim-ppc405.o', 'build/switchcore-ppc405.elf']) {
   const o = fs.readFileSync(objName);
   check(`ELF magic (${objName})`, o.subarray(0, 4).toString('binary'), '\x7fELF');
   check(`ELF32 Big-Endian (${objName})`, o[4] === 1 && o[5] === 2, true);
   check(`ELF PowerPC e_machine=20 (${objName})`, o.readUInt16BE(18), 20);
 }
+const elfExec = fs.readFileSync('build/switchcore-ppc405.elf');
+check('Linked ELF type is ET_EXEC (2)', elfExec.readUInt16BE(16), 2);
 
 // 2. Load WebAssembly build of SwitchCore v0.7
 const sc = new WebAssembly.Instance(
@@ -155,4 +157,23 @@ check('v0.6 Storm allows bcast #2', sc.sc_forward(2, len, 500) > 0, true);
 check('v0.6 Storm drops bcast #3 in same second', sc.sc_forward(2, len, 500), 0);
 check('v0.6 Storm drop counter incremented', sc.sc_counter(2, 5), 1);
 
-console.log(`\nALL ${pass} SWITCHCORE v0.7 TESTS PASSED!`);
+// === v0.9: ASIC HAL, IEEE 802.3 MDIO PHY, DMA RX/TX Ring, HW FDB/TCAM Sync ===
+check('v0.9 asic_init succeeds', sc.asic_init(), 1);
+check('v0.9 virtual Sasquatch chip ID', sc.asic_chip_id(), 0x37500001);
+check('v0.9 MDIO PHY port 1 reports 1000 Mbps', sc.asic_phy_speed(1), 1000);
+sc.asic_port_set_admin(1, 0);
+check('v0.9 MDIO PHY power-down drops link (0 Mbps)', sc.asic_phy_speed(1), 0);
+sc.asic_port_set_admin(1, 1);
+check('v0.9 MDIO PHY power-up restores 1000 Mbps', sc.asic_phy_speed(1), 1000);
+
+sc.sc_port_config(1, 1, 1);
+sc.sc_port_config(2, 1, 1);
+len = makeFrame({ dst: BCAST, src: MAC(55) });
+check('v0.9 DMA RX push succeeds', sc.asic_inject_from_core_buf(1, len), 1);
+check('v0.9 DMA poll->sc_forward->DMA TX forwards to port 2', sc.asic_process_one(600), 1 << 1);
+check('v0.9 DMA TX count incremented', sc.asic_dma_tx_count(), 1);
+check('v0.9 HW FDB synced from driver', sc.asic_fdb_hw_count(), 1);
+sc.asic_tcam_sync(0, 1, 0, ip4(192,168,30,0), ip4(192,168,10,0));
+check('v0.9 HW TCAM entry synced', sc.asic_tcam_hw_count(), 1);
+
+console.log(`\nALL ${pass} SWITCHCORE v0.9 TESTS PASSED!`);
