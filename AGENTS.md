@@ -108,8 +108,12 @@ npx.cmd wrangler deploy
 
 ## 5. Codex / Antigravity 間の引き継ぎ運用ルール
 
-1. **作業開始時**: まず `git status` と `git pull --rebase origin main` で最新状態を確認し、`docs/PROJECT_STATUS.md` を読む。
-2. **作業完了時**:
+1. **作業開始時**: まず `git status` と `git fetch origin` / `git merge origin/main`（または `git pull --rebase origin main`）で最新状態を確認し、`docs/PROJECT_STATUS.md` を読む。
+2. **作業完了・プッシュ時（マージ同時実施）**:
    - `node src/switchdesk/test.cjs` を通過させる。
-   - 構成・URL・バージョン・完了タスクが変わった場合は `docs/PROJECT_STATUS.md` を更新してコミット・プッシュする。
-   - 公開リポジトリに機密情報（シリアル番号・秘密鍵・ローカル設定）が混入していないか `git diff` で確認してからプッシュする。
+   - 構成・URL・バージョン・完了タスクが変わった場合は `docs/PROJECT_STATUS.md` を更新する。
+   - 公開リポジトリに機密情報（シリアル番号・秘密鍵・ローカル設定）が混入していないか `git diff` で確認する。
+   - **プッシュと同時にマージまで完了させる**:
+     - `main` 上で作業している場合: `git fetch origin` → `git merge origin/main` でリモートの最新変更をマージしてから `git push origin main` を実行する。
+     - 作業ブランチ（例: `feat/...`, `fix/...`）で作業している場合: ブランチをプッシュするだけでなく、`main` へ最新を取り込んで作業ブランチをマージし、`git push origin main` まで一連で完了させる（PR を作った場合もテスト通過後にそのままマージまで実施し、未マージのブランチを放置しない）。
+     - 競合が発生した場合は安全に解消し、再度 `node src/switchdesk/test.cjs` を通過させてからマージ・プッシュする。
