@@ -9,7 +9,7 @@
 | 項目 | 値 / 状態 |
 | --- | --- |
 | **GitHub リポジトリ** | https://github.com/kakusan0/switchdesk （Public） |
-| **配信用 Web サイト** | https://switchdesk-web.qr-orderinfoapporg.workers.dev （Cloudflare Workers） |
+| **配信用 Web サイト** | https://switchdesk-web.infoapp.org （Cloudflare Workers カスタムドメイン） |
 | **最新リリース** | `v1.2.0`（https://github.com/kakusan0/switchdesk/releases/tag/v1.2.0） |
 | **配布バイナリ** | `SwitchDesk.exe`（`36,511,232 bytes` / `34.8 MiB`） |
 | **SHA-256 (`v1.2.0`)** | `F3363269AD83649F066EB027E9AA3DB752A07FA0E4CCA349499CC40BF6797C38` |
@@ -62,6 +62,8 @@ flowchart LR
 - [x] 機器診断（CPU / 処理用・I/O・ドライバー用メモリー / フラッシュ / TCAM / ファン・温度 / ポートエラー）
 - [x] 接続端末管理（MAC アドレスへのラベル登録・未登録端末検知）＆ 通信量・CPU/メモリー長期推移グラフ
 - [x] 変更前自動バックアップ・手動バックアップ・復元・設定テキスト出力・世代 Diff 比較表示
+- [x] 運用ツールタブ（USB シリアル / LAN SSHv2 接続切替・SSHv2 有効化ウィザード / NTP 時刻同期・Syslog 検索ビューアー / 内蔵 IOS CLI コンソール / ネットワーク構成図 SVG 自動生成 / 自宅おすすめ構成ウィザード / HTML・JSON 診断レポート出力）
+- [x] 追加制御・UX（STP/RSTP・PortFast・BPDU Guard / MLS QoS 優先制御 / DHCP Snooping・DAI / ポート時間スケジュール / Wake-on-LAN 遠隔起動 / ダークモード / バックアップ自動保持数管理・一括出力）
 - [x] GitHub Actions での前バージョン差分比較・自動ビルド・署名・改ざん検証・Release 公開
 - [x] Cloudflare Workers による専用 exe 配信 Web サイト（`switchdesk-web`：リリースノート自動表示・画面プレビュー・導入ガイド）および `web/` 自動デプロイワークフロー
 

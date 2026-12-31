@@ -9,7 +9,7 @@
 **SwitchDesk** は、Cisco Catalyst 3750G（`WS-C3750G-24T-E`）を USB シリアルコンソール（`COM4` / `9600 bps`）経由で安全に管理するための **日本語 Windows デスクトップアプリ（WebView2 + Node.js）** と、**Cloudflare Workers + GitHub Actions** による自動ビルド・自動更新配信基盤です。
 
 - **GitHub リポジトリ**: https://github.com/kakusan0/switchdesk （Public）
-- **配信用 Web サイト**: https://switchdesk-web.qr-orderinfoapporg.workers.dev
+- **配信用 Web サイト**: https://switchdesk-web.infoapp.org （Cloudflare Workers カスタムドメイン）
 - **ローカル作業ディレクトリ**: `C:\Users\Owner\.gemini\antigravity\scratch\switchdesk`
 
 ---

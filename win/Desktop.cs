@@ -115,7 +115,7 @@ class Desk:Form{
     string result="";
     for(int i=0;i<40;i++){await Task.Delay(1000);if(quitting)return;
      result=await web.ExecuteScriptAsync("[document.title,document.querySelectorAll('.port').length,document.querySelectorAll('nav button').length,document.getElementById('live')?.textContent,document.getElementById('alert')?.textContent,document.querySelectorAll('#files button').length]");
-     if(result.Contains(",24,6,"))break;}
+     if(result.Contains(",24,7,"))break;}
     await web.ExecuteScriptAsync("document.getElementById('health').click()");
     for(int j=0;j<45;j++){
      await Task.Delay(1000);var report=await web.ExecuteScriptAsync("document.getElementById('usage').innerText");

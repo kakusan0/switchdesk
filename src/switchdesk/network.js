@@ -66,9 +66,15 @@ function drawTrend(metrics){
 function renderDevices(learned){
  const unknown=learned.filter(x=>!x.trusted).length
  $('unknownCount').innerHTML=unknown?'<span class="badge badge-warn">未登録端末 '+unknown+' 台</span>':'<span class="badge badge-ok">すべて登録済み</span>'
- $('learned').innerHTML=learned.map(m=>'<tr><td>'+m.vlan+'</td><td><code>'+esc(m.mac)+'</code></td><td>'+esc(m.port)+'</td><td>'+(m.trusted?'<span class="badge badge-ok">登録済み</span>':'<span class="badge badge-warn">未登録</span>')+'</td><td><input data-mac-input="'+esc(m.mac)+'" value="'+esc(m.label)+'" placeholder="例 ThinkPad / PS5" style="padding:5px 8px;width:165px"></td><td><button data-mac-save="'+esc(m.mac)+'">登録</button></td></tr>').join('')||'<tr><td colspan="6">学習済みの端末はありません</td></tr>'
+ $('learned').innerHTML=learned.map(m=>'<tr><td>'+m.vlan+'</td><td><code>'+esc(m.mac)+'</code></td><td>'+esc(m.port)+'</td><td>'+(m.trusted?'<span class="badge badge-ok">登録済み</span>':'<span class="badge badge-warn">未登録</span>')+'</td><td><input data-mac-input="'+esc(m.mac)+'" value="'+esc(m.label)+'" placeholder="例 ThinkPad / PS5" style="padding:5px 8px;width:150px"></td><td><button data-mac-save="'+esc(m.mac)+'">登録</button> <button data-mac-wol="'+esc(m.mac)+'" title="Wake-on-LAN送信">WoL起動</button></td></tr>').join('')||'<tr><td colspan="6">学習済みの端末はありません</td></tr>'
 }
 $('learned').onclick=async e=>{
+ const wolMac=e.target.dataset.macWol
+ if(wolMac){
+  try{await api({kind:'wol',mac:wolMac});toast('Wake-on-LAN パケットを '+wolMac+' へ送信しました')}
+  catch(err){toast(err.message,10000)}
+  return
+ }
  const mac=e.target.dataset.macSave
  if(!mac)return
  const inp=document.querySelector('[data-mac-input="'+mac+'"]')

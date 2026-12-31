@@ -54,16 +54,34 @@ function render(force=false){
 $('rack').onclick=e=>{let b=e.target.closest('button');if(b){sel=+b.dataset.id;render(true)}}
 $('scope').onchange=plot;window.onresize=plot
 
+function applyTheme(dark){
+ document.body.classList.toggle('dark',dark)
+ $('themeToggle').textContent=dark?'☀ ライト':'🌙 ダーク'
+ try{localStorage.setItem('sd_dark',dark?'1':'0')}catch{}
+}
+$('themeToggle').onclick=()=>applyTheme(!document.body.classList.contains('dark'))
+try{applyTheme(localStorage.getItem('sd_dark')==='1')}catch{}
+
 async function loadComPorts(){
  try{
   const r=await api({kind:'ports'})
   const list=r.ports||[]
-  if(!list.some(p=>p.path===r.current))list.unshift({path:r.current,name:r.current})
+  if(r.current&&!r.current.startsWith('SSH:')&&!list.some(p=>p.path===r.current))list.unshift({path:r.current,name:r.current})
   $('comSelect').innerHTML=list.map(p=>'<option value="'+esc(p.path)+'">'+esc(p.path)+' · '+esc(p.name.slice(0,28))+'</option>').join('')
-  $('comSelect').value=r.current
-  $('subTitle').textContent='WS-C3750G-24T-E　 /　 USB コンソール　'+r.current
+  if(r.transport?.comPort)$('comSelect').value=r.transport.comPort
+  if($('backupKeep')&&r.settings?.backupKeep!==undefined)$('backupKeep').value=r.settings.backupKeep
+  if($('trMode')&&r.transport){$('trMode').value=r.transport.mode||'serial';$('sshHost').value=r.transport.sshHost||'';$('sshUser').value=r.transport.sshUser||'admin'}
+  $('subTitle').textContent='WS-C3750G-24T-E　 /　 '+(r.current?.startsWith('SSH:')?r.current:'USB コンソール　'+r.current)
  }catch{}
 }
+$('saveKeep').onclick=async()=>{
+ try{
+  const r=await api({kind:'backupSettings',keep:+($('backupKeep').value||0)})
+  toast('自動バックアップ保持数を '+(r.backupKeep||'無制限')+' に設定しました')
+  refresh()
+ }catch(e){toast(e.message,10000)}
+}
+$('exportAll').onclick=()=>act({kind:'exportAllBackups'})
 $('comRefresh').onclick=()=>loadComPorts()
 $('comSelect').onchange=async()=>{
  try{
@@ -110,11 +128,11 @@ async function refresh(){
 }
 async function act(a){
  if(working)return
- if(offline&&!['export','ports','setcom','devices','metrics','diff'].includes(a.kind))return toast('実機との接続をお待ちください')
+ if(offline&&!['export','exportAllBackups','backupSettings','ports','setcom','setTransport','devices','metrics','diff','wol','schedules'].includes(a.kind))return toast('実機との接続をお待ちください')
  working=true;toast('処理中です。ケーブルを抜かずにお待ちください…',180000)
  try{
   const r=await api(a)
-  if(r.text){let link=document.createElement('a');link.href=URL.createObjectURL(new Blob([r.text]));link.download='running-'+a.id+'.txt';link.click();setTimeout(()=>URL.revokeObjectURL(link.href),3000);toast('設定全文を出力しました')}
+  if(r.text){let link=document.createElement('a');link.href=URL.createObjectURL(new Blob([r.text]));link.download=r.filename||('running-'+a.id+'.txt');link.click();setTimeout(()=>URL.revokeObjectURL(link.href),3000);toast((r.filename||'設定全文')+' を出力しました')}
   else if(r.lines){
    plan=r.id;$('msg').hidden=true;$('title').textContent='変更内容の確認'
    $('explain').textContent='実行前に自動バックアップします。'+(a.kind==='persist'?'現在の設定全体を起動設定に上書きします。':'ポートの停止やVLAN/ACL変更で通信が切れることがあります。内容を確認して実行してください。')

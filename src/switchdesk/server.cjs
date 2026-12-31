@@ -12,10 +12,15 @@ const http=require('http'),fs=require('fs'),crypto=require('crypto'),path=requir
 process.chdir(__dirname)
 const l3=require('./l3.cjs')
 const feat=require('./features.cjs')
+const ex=require('./extras.cjs')
 let root=path.join(process.env.LOCALAPPDATA||'.','SwitchDesk','default')
 fs.mkdirSync(root,{recursive:true})
 const store=feat.createStore(()=>path.dirname(root))
-try{const saved=store.getSettings();if(saved.comPort)d.setPort(saved.comPort).catch(()=>{})}catch{}
+try{
+ const saved=store.getSettings()
+ if(saved.transport?.mode==='ssh')d.setTransport(saved.transport).catch(()=>{})
+ else if(saved.comPort)d.setPort(saved.comPort).catch(()=>{})
+}catch{}
 const token=crypto.randomUUID(),host='127.0.0.1:38750'
 let state,err='',busy='',last=0,history=[],notice='',plan,lastAlerted=new Set(),alerts=[]
 const check=(x,s='指定値が正しくありません')=>{if(!x)throw Error(s)}
@@ -23,9 +28,21 @@ const safeName=s=>typeof s==='string'&&/^[a-zA-Z0-9_-]{1,32}$/.test(s)
 const valid=v=>Number.isInteger(v)&&v>=2&&v<=1001
 const file=id=>{check(/^\d{13}$/.test(id));return path.join(root,id+'.json')}
 function list(){return fs.readdirSync(root).filter(n=>/^\d{13}\.json$/.test(n)).sort().reverse().map(n=>n.slice(0,-5))}
+function pruneBackups(){
+ const keep=Number(store.getSettings().backupKeep||0)
+ if(!keep||keep<3)return
+ const ids=list()
+ for(const id of ids.slice(keep)){
+  try{
+   const b=JSON.parse(fs.readFileSync(file(id),'utf8'))
+   if(b.reason==='auto')fs.unlinkSync(file(id))
+  }catch{}
+ }
+}
 function save(x,reason){
  const id=String(Date.now())
  fs.writeFileSync(file(id),JSON.stringify({...x,reason}),{flag:'wx'})
+ pruneBackups()
  return id
 }
 function pushAlert(title,body,level='warn'){
@@ -37,7 +54,6 @@ function update(x){
  if(state&&y.time-state.time<45000){
   let rates=y.ports.map((p,i)=>['rx','tx'].map(k=>Math.max(0,p[k]-state.ports[i][k])*8000/(y.time-state.time)))
   history.push({time:y.time,rates});history=history.slice(-60)
-  // Detect port link-down transitions for tray notifications
   for(let i=0;i<24;i++){
    if(state.ports[i].status==='connected'&&y.ports[i].status!=='connected'){
     pushAlert('ポート切断検知',`Gi1/0/${i+1} がリンクダウンしました（${y.ports[i].status}）`,'warn')
@@ -51,6 +67,7 @@ function update(x){
 function build(a,x){
  if(['l3svi','l3route','l3routing'].includes(a.kind))return l3.build(a,x)
  if(feat.KINDS.includes(a.kind))return feat.build(a,x)
+ if(ex.KINDS.includes(a.kind))return ex.build(a,x)
  let lines=[],added=[],removed=[],changes=[],target=x.vtp
  const port=(id)=>{check(Number.isInteger(id)&&id>=1&&id<=24);return x.ports[id-1]}
  const setVlan=(v)=>{
@@ -97,19 +114,53 @@ function build(a,x){
  return ['configure terminal',...lines,'end']
 }
 async function job(a){
- // Local-only operations (work even when switch is busy/offline)
- if(a.kind==='ports')return {ports:await d.listPorts(),current:d.getPort()}
+ // Local-only operations
+ if(a.kind==='ports')return {ports:await d.listPorts(),current:d.getPort(),transport:d.getTransport(),settings:store.getSettings()}
  if(a.kind==='setcom'){
   const next=await d.setPort(a.port)
-  store.saveSettings({comPort:next})
+  store.saveSettings({comPort:next,transport:d.getTransport()})
   notice='接続先ポートを '+next+' に切り替えました'
-  return {current:next}
+  return {current:next,transport:d.getTransport()}
+ }
+ if(a.kind==='setTransport'){
+  const tr=await d.setTransport(a)
+  store.saveSettings({transport:tr,comPort:tr.comPort})
+  notice='接続方式を '+(tr.mode==='ssh'?'SSH ('+tr.sshHost+')':tr.comPort)+' に切り替えました'
+  return {transport:tr,current:d.getPort()}
  }
  if(a.kind==='devices'){
   if(a.mac)return {devices:store.saveDevice(a.mac,a.label,a.trusted)}
   return {devices:store.getDevices()}
  }
+ if(a.kind==='wol')return await ex.sendWol(a.mac,a.broadcast||'255.255.255.255')
  if(a.kind==='metrics')return {metrics:store.getMetrics()}
+ if(a.kind==='schedules'){
+  const cur=store.getSettings().schedules||[]
+  if(a.add){
+   check(Number.isInteger(a.port)&&a.port>=1&&a.port<=24,'ポート番号が不正です')
+   check(/^\d{2}:\d{2}$/.test(a.startOff)&&/^\d{2}:\d{2}$/.test(a.endOff),'時刻は HH:MM 形式で指定してください')
+   const next=[...cur.filter(s=>s.port!==a.port),{port:a.port,startOff:a.startOff,endOff:a.endOff,label:String(a.label||'').slice(0,30),enabled:true}]
+   store.saveSettings({schedules:next})
+   return {schedules:next}
+  }
+  if(a.removePort){
+   const next=cur.filter(s=>s.port!==a.removePort)
+   store.saveSettings({schedules:next})
+   return {schedules:next}
+  }
+  return {schedules:cur}
+ }
+ if(a.kind==='backupSettings'){
+  const keep=Number(a.keep||0)
+  check(keep===0||(Number.isInteger(keep)&&keep>=3&&keep<=500),'保持数は 0（無制限）または 3〜500 を指定してください')
+  store.saveSettings({backupKeep:keep})
+  pruneBackups()
+  return {backupKeep:keep,files:list()}
+ }
+ if(a.kind==='exportAllBackups'){
+  const bundle=list().map(id=>({id,...JSON.parse(fs.readFileSync(file(id),'utf8'))}))
+  return {text:JSON.stringify(bundle,null,2),filename:'switchdesk-backups-'+Date.now()+'.json'}
+ }
  if(a.kind==='diff'){
   const readCfg=async id=>{
    if(id==='current'){await d.connect();return (await d.read(true)).config}
@@ -123,6 +174,37 @@ async function job(a){
  busy=a.kind;notice=''
  try{
   await d.connect()
+  if(a.kind==='cli'){
+   const rawCmd=String(a.command||'').trim()
+   check(rawCmd.length>0&&rawCmd.length<=200&&!/[\r\n]/.test(rawCmd),'コマンドが不正です')
+   check(!/^(reload|erase|delete|format|write erase)/i.test(rawCmd),'危険な初期化・再起動コマンドは内蔵CLIから直接実行できません')
+   const out=await d.cmd(rawCmd)
+   try{fs.appendFileSync(path.join(path.dirname(root),'cli.log'),`[${new Date().toISOString()}] > ${rawCmd}\n${out}\n\n`)}catch{}
+   return {output:out}
+  }
+  if(a.kind==='syslog'){
+   const clockStr=await d.cmd('show clock')
+   const logRaw=await d.cmd('show logging')
+   return {clock:clockStr.trim(),entries:ex.parseSyslog(logRaw)}
+  }
+  if(a.kind==='topology'){
+   const st=state||await d.read(false)
+   let cdp=''
+   try{cdp=await d.cmd('show cdp neighbors detail')}catch{}
+   const mac=await d.cmd('show mac address-table dynamic')
+   const devices=store.getDevices()
+   const learned=[...mac.matchAll(/^\s*(\d+)\s+([\da-f.]+)\s+DYNAMIC\s+([\w/.-]+)/gim)].map(m=>({vlan:+m[1],mac:m[2].toLowerCase(),port:m[3]}))
+   return ex.parseTopology(st,cdp,learned,devices)
+  }
+  if(a.kind==='report'){
+   const st=state||await d.read(false)
+   const info=await d.cmd('show version | include IOS Software')
+   const env=await d.cmd('show env all')
+   const logRaw=await d.cmd('show logging')
+   const payload={generatedAt:new Date().toISOString(),ports:st.ports,vlans:st.vlans,info,env,syslog:ex.parseSyslog(logRaw).slice(0,50)}
+   if(a.format==='json')return {text:JSON.stringify(payload,null,2),filename:'switchdesk-report-'+Date.now()+'.json'}
+   return {text:ex.buildHtmlReport(payload),filename:'switchdesk-report-'+Date.now()+'.html'}
+  }
   if(a.kind==='health'){
    const usage=await resources()
    const info=await d.cmd('show version | include IOS Software')
@@ -157,9 +239,10 @@ async function job(a){
   update(x)
   if(a.kind==='advInspect'){
    const adv=feat.parseAdvanced(x.config)
+   const extras=ex.parseExtras(x.config)
    let bindings=''
    try{bindings=await d.cmd('show ip dhcp binding')}catch{}
-   return {...adv,bindings,vlans:x.vlans,ports:x.ports}
+   return {...adv,extras,bindings,vlans:x.vlans,ports:x.ports,schedules:store.getSettings().schedules||[]}
   }
   if(a.kind==='inspect'||a.kind==='probe'){
    const l=l3.parse(x)
@@ -197,11 +280,31 @@ async function job(a){
  }catch(e){d.reset();throw Error(e.message+(a.kind==='execute'?'。一部反映された可能性があります。自動バックアップと照合してください。':''))}
  finally{busy='';last=Date.now()}
 }
+async function checkSchedules(){
+ if(busy||!state)return
+ const listSch=store.getSettings().schedules||[]
+ if(!listSch.length)return
+ const now=new Date()
+ for(const s of listSch){
+  if(!s.enabled)continue
+  const shouldOff=ex.isQuietTime(now,s.startOff,s.endOff)
+  const isOff=state.ports[s.port-1]?.status==='disabled'
+  if(shouldOff!==isOff){
+   busy='schedule'
+   try{
+    await d.connect()
+    await d.apply(['configure terminal','interface Gi1/0/'+s.port,shouldOff?'shutdown':'no shutdown','exit','end'])
+    pushAlert('スケジュール実行',`Gi1/0/${s.port} を${shouldOff?'無効化':'有効化'}しました（${s.label||s.startOff+'-'+s.endOff}）`,'info')
+   }catch{}finally{busy='';last=Date.now()}
+  }
+ }
+}
 async function poll(){
  if(busy||Date.now()-last<3500)return
  busy='poll'
  try{await d.connect();update(await d.read())}catch(e){err=e.message;d.reset()}
  finally{busy='';last=Date.now()}
+ checkSchedules().catch(()=>{})
 }
 if(require.main===module){
 const server=http.createServer(async(req,res)=>{
@@ -212,6 +315,7 @@ const server=http.createServer(async(req,res)=>{
   check(req.headers.host===host)
   if(req.url==='/network.js'){res.setHeader('Content-Type','application/javascript; charset=utf-8');return res.end(fs.readFileSync('network.js'))}
   if(req.url==='/advanced.js'){res.setHeader('Content-Type','application/javascript; charset=utf-8');return res.end(fs.readFileSync('advanced.js'))}
+  if(req.url==='/extras.js'){res.setHeader('Content-Type','application/javascript; charset=utf-8');return res.end(fs.readFileSync('extras.js'))}
   if(req.url==='/ui.js'){res.setHeader('Content-Type','application/javascript; charset=utf-8');return res.end(fs.readFileSync('ui.js'))}
   if(req.url==='/'&&req.method==='GET'){res.setHeader('Content-Type','text/html; charset=utf-8');return res.end(fs.readFileSync('index.html','utf8').replaceAll('TOKEN_HERE',token))}
   check(req.headers['x-key']===token)

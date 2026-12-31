@@ -1,5 +1,7 @@
 const {SerialPort}=require('serialport')
-let port,buf='',prompt,ready=false,comPath='COM4'
+const {spawn}=require('child_process')
+let port,sshProc,buf='',prompt,ready=false,comPath='COM4'
+let transport={mode:'serial',comPort:'COM4',sshHost:'',sshUser:'admin'}
 const sleep=t=>new Promise(r=>setTimeout(r,t))
 
 async function listPorts(){
@@ -8,23 +10,46 @@ async function listPorts(){
   return list.map(p=>({path:p.path,name:p.friendlyName||p.manufacturer||p.path}))
  }catch{return [{path:comPath,name:comPath}]}
 }
-function getPort(){return comPath}
-async function setPort(next){
- if(typeof next!=='string'||!/^COM\d{1,3}$/i.test(next.trim()))throw Error('COMポート名が不正です')
- const norm=next.trim().toUpperCase()
- if(norm===comPath&&port?.isOpen)return comPath
+function getPort(){return transport.mode==='ssh'?('SSH:'+transport.sshHost):comPath}
+function getTransport(){return {...transport,comPort:comPath}}
+async function closeActive(){
  ready=false
  if(port?.isOpen){await new Promise(ok=>port.close(ok))}
  port=null
- comPath=norm
+ if(sshProc){try{sshProc.kill()}catch{};sshProc=null}
+}
+async function setPort(next){
+ if(typeof next!=='string'||!/^COM\d{1,3}$/i.test(next.trim()))throw Error('COMポート名が不正です')
+ const norm=next.trim().toUpperCase()
+ if(transport.mode==='serial'&&norm===comPath&&port?.isOpen)return comPath
+ await closeActive()
+ transport.mode='serial';transport.comPort=norm;comPath=norm
  return comPath
 }
+async function setTransport(cfg){
+ if(cfg.mode==='ssh'){
+  if(!cfg.sshHost||!/^[A-Za-z0-9.-]{1,64}$/.test(cfg.sshHost))throw Error('SSHホストIP/名前が不正です')
+  if(!cfg.sshUser||!/^[A-Za-z0-9_-]{1,32}$/.test(cfg.sshUser))throw Error('SSHユーザー名が不正です')
+  await closeActive()
+  transport={mode:'ssh',comPort:comPath,sshHost:cfg.sshHost.trim(),sshUser:cfg.sshUser.trim()}
+  return getTransport()
+ }
+ if(cfg.comPort)await setPort(cfg.comPort)
+ else{await closeActive();transport.mode='serial'}
+ return getTransport()
+}
+function writeRaw(s){
+ if(transport.mode==='ssh'&&sshProc?.stdin)sshProc.stdin.write(s)
+ else if(port?.isOpen)port.write(s)
+ else throw Error('スイッチとの接続が開いていません')
+}
+function isOpen(){return transport.mode==='ssh'?!!(sshProc&&!sshProc.killed):!!port?.isOpen}
 async function cmd(c){
  buf=''
- port.write(c+'\r')
+ writeRaw(c+'\r')
  for(let i=0;i<300;i++){
   await sleep(50)
-  if(!port.isOpen)break
+  if(!isOpen())break
   if(/(?:^|\n)[\w.-]+(?:\(config[^)]*\))?[>#]\s*$/.test(buf)){
    const s=buf.replace(/\r/g,'').trimEnd()
    prompt=s.split('\n').pop()
@@ -33,20 +58,28 @@ async function cmd(c){
   }
   if(/Password:|Username:|\[yes\/no\]:\s*$/i.test(buf))throw Error('コンソールでログインまたは初期設定を完了してください')
  }
- throw Error(comPath+' の応答待ちがタイムアウトしました')
+ throw Error(getPort()+' の応答待ちがタイムアウトしました')
 }
 async function connect(){
- if(!port?.isOpen){
+ if(!isOpen()){
   ready=false
-  const avail=await listPorts()
-  if(avail.length&&!avail.some(p=>p.path.toUpperCase()===comPath.toUpperCase())){
-   const usb=avail.find(p=>/usb|serial|ch340|ftdi|cp210|prolific/i.test(p.name))||avail[0]
-   if(usb&&/^COM\d{1,3}$/i.test(usb.path))comPath=usb.path.toUpperCase()
+  if(transport.mode==='ssh'){
+   sshProc=spawn('ssh',['-tt','-o','KexAlgorithms=+diffie-hellman-group14-sha1,diffie-hellman-group1-sha1','-o','HostKeyAlgorithms=+ssh-rsa','-o','Ciphers=+aes128-cbc,3des-cbc','-o','StrictHostKeyChecking=accept-new',`${transport.sshUser}@${transport.sshHost}`],{windowsHide:true})
+   sshProc.stdout.on('data',d=>buf+=d.toString('ascii'))
+   sshProc.stderr.on('data',d=>buf+=d.toString('ascii'))
+   sshProc.on('exit',()=>{ready=false;sshProc=null})
+   await sleep(1200)
+  }else{
+   const avail=await listPorts()
+   if(avail.length&&!avail.some(p=>p.path.toUpperCase()===comPath.toUpperCase())){
+    const usb=avail.find(p=>/usb|serial|ch340|ftdi|cp210|prolific/i.test(p.name))||avail[0]
+    if(usb&&/^COM\d{1,3}$/i.test(usb.path))comPath=usb.path.toUpperCase()
+   }
+   port=new SerialPort({path:comPath,baudRate:9600,autoOpen:false})
+   port.on('data',d=>buf+=d.toString('ascii'))
+   port.on('error',()=>ready=false)
+   await new Promise((ok,no)=>port.open(e=>e?no(Error(comPath+' を開けません。USB接続と他の端末ソフトを確認してください')):ok()))
   }
-  port=new SerialPort({path:comPath,baudRate:9600,autoOpen:false})
-  port.on('data',d=>buf+=d.toString('ascii'))
-  port.on('error',()=>ready=false)
-  await new Promise((ok,no)=>port.open(e=>e?no(Error(comPath+' を開けません。USB接続と他の端末ソフトを確認してください')):ok()))
  }
  if(ready)return
  await cmd('')
@@ -73,7 +106,7 @@ async function read(full=false){
  for(const m of (await cmd('show vlan brief')).matchAll(/^(\d+)\s+(\S+)\s+(\S+)/gm))if(+m[1]<=1001)vlans.push({id:+m[1],name:m[2]})
  const vtp=(await cmd('show vtp status | include Operating')).match(/Mode\s*:\s*(\w+)/)?.[1]
  if(!vtp||!vlans.some(v=>v.id===1))throw Error('VLAN情報を取得できません')
- const data={ports,vlans,vtp,comPort:comPath,time:Date.now()}
+ const data={ports,vlans,vtp,comPort:getPort(),time:Date.now()}
  if(full){
   const raw=await cmd('show running-config')
   const config=raw.slice(raw.indexOf('Current configuration')).split('\n').slice(1).join('\n').trim()
@@ -99,4 +132,4 @@ async function apply(lines){
   }
  }finally{if(prompt?.includes('('))await cmd('end')}
 }
-module.exports={connect,read,apply,cmd,listPorts,getPort,setPort,reset:()=>ready=false}
+module.exports={connect,read,apply,cmd,listPorts,getPort,getTransport,setPort,setTransport,closeActive,reset:()=>ready=false}

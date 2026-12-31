@@ -13,6 +13,14 @@ async function advInspect(){
   const x=await api({kind:'advInspect'})
   advData=x
   fillPortSelect('trunkPort',24);fillPortSelect('secPort',2);fillPortSelect('spanSrc',2);fillPortSelect('spanDst',23)
+  fillPortSelect('stpPort',2);fillPortSelect('qosPort',7);fillPortSelect('snoopTrust',1);fillPortSelect('schPort',7)
+  if(x.extras){
+   $('stpMode').value=x.extras.stpMode==='rapid-pvst'?'rapid-pvst':'pvst'
+   $('stpView').textContent='現在のSTPモード: '+x.extras.stpMode
+   $('qosView').textContent='MLS QoS: '+(x.extras.qosEnabled?'有効':'無効')
+   $('snoopView').textContent='DHCP Snooping: '+(x.extras.dhcpSnoop?'有効 (VLAN '+(x.extras.dhcpSnoopVlans||'-')+')':'無効')+' / DAI VLAN: '+(x.extras.daiVlans||'なし')
+  }
+  renderSchedules(x.schedules||[])
   $('aclVlan').innerHTML=(x.vlans||[]).map(v=>'<option value="'+v.id+'">VLAN '+v.id+' ・ '+esc(v.name)+'</option>').join('')
   const pools=x.dhcpPools.map(p=>`${p.name}: ${p.network} / GW ${p.router}${p.dns?' / DNS '+p.dns:''}`).join('\n')||'（プールなし）'
   const ex=x.dhcpExcluded.map(e=>e.start+(e.end!==e.start?' - '+e.end:'')).join(', ')||'なし'
@@ -62,4 +70,25 @@ $('lacpDel').onclick=()=>act({kind:'lacp',group:+$('lacpGroup').value,ports:$('l
 
 $('spanApply').onclick=()=>act({kind:'span',session:+$('spanSid').value,src:+$('spanSrc').value,dst:+$('spanDst').value,dir:$('spanDir').value})
 $('spanDel').onclick=()=>act({kind:'span',session:+$('spanSid').value,remove:true})
+
+$('stpApply').onclick=()=>act({kind:'stp',mode:$('stpMode').value,port:+$('stpPort').value,portfast:$('stpFast').checked,bpduguard:$('stpBpdu').checked})
+$('qosApply').onclick=()=>act({kind:'qos',global:true,port:+$('qosPort').value,cos:+$('qosCos').value})
+$('qosRemove').onclick=()=>act({kind:'qos',port:+$('qosPort').value,remove:true})
+$('snoopApply').onclick=()=>act({kind:'snooping',vlans:$('snoopVlans').value.trim(),trustPort:+$('snoopTrust').value,dai:$('snoopDai').checked})
+$('snoopDel').onclick=()=>act({kind:'snooping',vlans:$('snoopVlans').value.trim(),remove:true})
+
+function renderSchedules(list){
+ $('schList').innerHTML=list.map(s=>'<div class="row kv"><span>Gi1/0/'+s.port+' · '+esc(s.startOff)+'〜'+esc(s.endOff)+' 停止 '+(s.label?'('+esc(s.label)+')':'')+'</span><button class="danger" data-sch-del="'+s.port+'">削除</button></div>').join('')||'<p>登録済みスケジュールはありません。</p>'
+}
+$('schAdd').onclick=async()=>{
+ try{
+  const r=await api({kind:'schedules',add:true,port:+$('schPort').value,startOff:$('schStart').value,endOff:$('schEnd').value,label:$('schLabel').value.trim()})
+  renderSchedules(r.schedules||[]);toast('スケジュールを登録しました')
+ }catch(e){toast(e.message,10000)}
+}
+$('schList').onclick=async e=>{
+ const p=+e.target.dataset.schDel;if(!p)return
+ try{const r=await api({kind:'schedules',removePort:p});renderSchedules(r.schedules||[]);toast('スケジュールを削除しました')}
+ catch(err){toast(err.message,10000)}
+}
 $('confirm').addEventListener('click',()=>{if(!$('adv').classList.contains('on'))return;const t=setInterval(()=>{if(!working){clearInterval(t);advInspect()}},700)})

@@ -14,7 +14,7 @@ using System.Threading.Tasks;
 [assembly:AssemblyTitle("SwitchDesk")]
 
 static class AppUpdate {
- internal const string origin = "https://switchdesk-web.qr-orderinfoapporg.workers.dev";
+ internal const string origin = "https://switchdesk-web.infoapp.org";
  internal static readonly Version current = Assembly.GetExecutingAssembly().GetName().Version;
  static readonly string dir = Path.Combine(Entry.home, "Updates");
 
